@@ -1,0 +1,41 @@
+# Sends the contact-rule emails at 11:00 and 18:00 Cairo time.
+# GitHub cron is in UTC and Cairo moves between UTC+2 (winter) and UTC+3 (summer), so each send has two start
+# times; the script keeps the right one for today and waits until 10:58 / 17:58 before building the emails.
+#   11:00 Cairo → 08:20 UTC (winter) / 07:20 UTC (summer)
+#   18:00 Cairo → 15:20 UTC (winter) / 14:20 UTC (summer)
+name: Pipeline contact-rule alerts
+
+on:
+  schedule:
+    - cron: "20 7 * * *"
+    - cron: "20 8 * * *"
+    - cron: "20 14 * * *"
+    - cron: "20 15 * * *"
+  workflow_dispatch: {}          # "Run workflow" button: sends right away
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install simple-salesforce
+      - name: Build and send the emails
+        env:
+          SCHEDULE_CRON: ${{ github.event.schedule }}
+          SF_USERNAME: ${{ secrets.SF_USERNAME }}
+          SF_PASSWORD: ${{ secrets.SF_PASSWORD }}
+          SF_SECURITY_TOKEN: ${{ secrets.SF_SECURITY_TOKEN }}
+          SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        run: python pipeline_sla_alerts.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sla-alert-previews
+          path: sla_alerts_output/
+          retention-days: 14
